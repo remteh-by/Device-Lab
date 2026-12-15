@@ -36,6 +36,8 @@ public final class InputDiagnostics {
         public double mean() { return samples == 0 ? Double.NaN : mean; }
         public double min() { return samples == 0 ? Double.NaN : min; }
         public double max() { return samples == 0 ? Double.NaN : max; }
+        /** Observed range. A single reading cannot establish travel. */
+        public double span() { return samples < 2 ? Double.NaN : max - min; }
         public double last() { return samples == 0 ? Double.NaN : last; }
         public double deviation() { return samples == 0 ? Double.NaN : Math.sqrt(m2 / samples); }
     }

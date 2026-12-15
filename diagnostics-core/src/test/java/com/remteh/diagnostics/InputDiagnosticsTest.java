@@ -3,6 +3,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class InputDiagnosticsTest {
+    @Test public void travelRequiresRepeatedFiniteSamples() {
+        InputDiagnostics.Axis axis = new InputDiagnostics.Axis();
+        assertTrue(Double.isNaN(axis.span()));
+        axis.record(.25f);
+        axis.record(Float.NaN);
+        assertTrue(Double.isNaN(axis.span()));
+        axis.record(.25f);
+        assertEquals(0, axis.span(), 0);
+        axis.record(-.5f);
+        assertEquals(.75, axis.span(), 0);
+    }
     @Test public void driftSurvivesWhenVisualDeadZoneHidesIt() {
         InputDiagnostics.Session session = new InputDiagnostics.Session();
         session.record(new float[]{.05f, -.03f, 0, 0, Float.NaN, 0}, 100, true);

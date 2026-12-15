@@ -614,12 +614,40 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
             tvRawData.setVisibility(show ? View.VISIBLE : View.GONE);
             ((Button) v).setText(show ? "Скрыть исходные данные" : "Показать исходные данные");
         });
+        findViewById(R.id.btnTravel).setOnClickListener(v -> showTravel());
         findViewById(R.id.btnSupport).setOnClickListener(v -> showSupport());
         tvControllerName.setOnClickListener(v -> selectDevice());
     }
 
+    private String travelSummary() {
+        String[] names = {"Левый X", "Левый Y", "Правый X", "Правый Y", "Левый триггер", "Правый триггер"};
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < names.length; i++) {
+            InputDiagnostics.Axis a = measurements.axis(i);
+            if (i > 0) out.append("\n\n");
+            out.append(names[i]);
+            if (a.count() == 0) out.append(" · нет данных");
+            else if (a.count() == 1) out.append(" · один отсчёт");
+            else out.append(String.format(Locale.US, " · %d отсч.\n%.3f … %.3f · ход %.3f",
+                    a.count(), a.min(), a.max(), a.span()));
+            if (i < 4) {
+                InputDiagnostics.Axis rest = measurements.restingAxis(i);
+                if (rest.count() > 1) out.append(String.format(Locale.US,
+                        "\nПокой · среднее %+.3f · σ %.3f", rest.mean(), rest.deviation()));
+            }
+        }
+        return out.append("\n\nПроведите оба стика по кругу, нажмите и отпустите триггеры. " +
+                "Ход — разность крайних значений Android за сеанс. В тесте покоя σ показывает разброс. " +
+                "Диапазон зависит от устройства и драйвера.").toString();
+    }
+
+    private void showTravel() {
+        new android.app.AlertDialog.Builder(this).setTitle("Карта хода")
+                .setMessage(travelSummary()).setPositiveButton("Закрыть", null).show();
+    }
+
     private void showReportActions() {
-        String[] actions = {"Экспорт JSON", "Сохранить в историю", "Сравнить с JSON", "История сессий", "Комментарий", "Печатный отчёт / PDF", "Источник фотографии", "Поддержать RemTeh"};
+        String[] actions = {"Экспорт JSON", "Сохранить в историю", "Сравнить с JSON", "История сессий", "Комментарий", "Печатный отчёт / PDF", "Источник фотографии", "Карта хода", "Поддержать RemTeh · Ko-fi"};
         new AlertDialog.Builder(this).setTitle("Отчёты и сессии").setItems(actions, (dialog, which) -> {
             switch (which) {
                 case 0:
@@ -643,11 +671,13 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
                         pendingExport = "<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                                 + "<title>RemTeh Controller Report</title><style>body{font:16px system-ui;padding:2rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>"
                                 + "<h1>Отчёт о контроллере</h1><p>Наблюдения Android API. Исправность не подтверждается автоматически. Откройте файл в браузере и используйте Печать / PDF.</p><pre>"
+                                + html(travelSummary()) + "</pre><h2>Данные измерений</h2><pre>"
                                 + html(report().toString(2)) + "</pre></html>";
                         exportPrintable.launch("remteh-controller-" + sessionId + ".html");
                     } catch (Exception error) { message("Не удалось подготовить отчёт."); }
                     break;
                 case 6: showPhotoCredits(); break;
+                case 7: showTravel(); break;
                 default: showSupport();
             }
         }).setNegativeButton("Закрыть", null).show();
@@ -723,6 +753,7 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
 
     private JSONObject axisReport(InputDiagnostics.Axis axis) throws Exception {
         JSONObject result = new JSONObject().put("samples", axis.count());
+        result.put("span", axis.count() < 2 ? JSONObject.NULL : axis.span());
         result.put("min", axis.count() == 0 ? JSONObject.NULL : axis.min());
         result.put("max", axis.count() == 0 ? JSONObject.NULL : axis.max());
         result.put("mean", axis.count() == 0 ? JSONObject.NULL : axis.mean());

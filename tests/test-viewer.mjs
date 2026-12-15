@@ -23,6 +23,20 @@ try{
   const report=JSON.parse(fs.readFileSync(root+'/examples/'+kind+'.json','utf8'));report.comment='<img src=x onerror="window.injected=true">';await upload(page,'before',report);await page.locator('#left').getByText(report.comment,{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.injected),undefined);assert(await page.locator('#left table tr').count()>0);
   const invalid=structuredClone(report);if(kind==='controller')invalid.resting_axes.left_x.samples='2';else if(kind==='mouse')invalid.summary.totalClicks='2';else Object.values(invalid.checks)[0].status='passed';const before=await page.locator('#left').textContent();await upload(page,'before',invalid);await page.getByRole('status').filter({hasText:'открытые отчёты сохранены'}).waitFor();assert.equal(await page.locator('#left').textContent(),before);results.push({kind,validImport:true,invalidImportPreserves:true,scriptTextNotExecuted:true});
  }
+ const paired=JSON.parse(fs.readFileSync(root+'/examples/mouse.json','utf8'));
+ const file=(name,report)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(report))});
+ const pair=[file('a.json',{...paired,device:'PrivateNameA'}),file('b.json',{...paired,device:'PrivateNameB'})];
+ await page.locator('#pair').setInputFiles(pair);
+ await page.locator('#left').getByText(/PrivateNameA/).first().waitFor();
+ await page.click('#swap');
+ assert.match(await page.innerText('#left'),/PrivateNameB/);
+ await page.locator('#pair').setInputFiles([pair[0],file('bad.json',{})]);
+ await page.locator('#status').getByText(/Пара не открыта/).waitFor();
+ assert.match(await page.innerText('#left'),/PrivateNameB/);
+ const [briefFile]=await Promise.all([page.waitForEvent('download'),page.click('#brief')]);
+ const summary=fs.readFileSync(await briefFile.path(),'utf8');
+ assert.match(summary,/Нажатия/);
+ assert.doesNotMatch(summary,/PrivateName/);
  const mouse=JSON.parse(fs.readFileSync(root+'/examples/mouse.json','utf8'));await upload(page,'before',mouse);await upload(page,'after',{...mouse,conditions:Object.fromEntries(Object.entries(mouse.conditions).reverse())});await page.getByRole('heading',{name:'Условия совпадают'}).waitFor();
  // Distinct valid JSON structures must not collapse into one history entry.
  const regressionContext=await context.browser().newContext();const regression=await regressionContext.newPage();await regression.goto(base);
