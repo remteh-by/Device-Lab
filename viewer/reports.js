@@ -8,7 +8,10 @@ export function parseReport(text){
  if(!object(value)||value.schema!==1||!['controller','mouse','phone-intake'].includes(value.kind))throw new Error('Нужен отчёт Device Lab schema 1');
  const pending=[[value,0]];let nodes=0;
  while(pending.length){const [entry,depth]=pending.pop();if(++nodes>10000||depth>16)throw new Error('Слишком сложный отчёт');if(entry&&typeof entry==='object')for(const child of Object.values(entry))pending.push([child,depth+1]);else if(typeof entry==='number'&&!Number.isFinite(entry))throw new Error('Некорректное число');else if(typeof entry==='string'&&entry.length>4000)throw new Error('Слишком длинное поле');}
- for(const field of ['session_id','application','version','source','device'])if(typeof value[field]!=='string'||!value[field].trim()||value[field].length>400)throw new Error('Повреждён заголовок отчёта');
+ for(const field of ['session_id','application','version','source','device']){
+  const optionalModel=field==='device'&&value.kind==='mouse';
+  if(typeof value[field]!=='string'||(!optionalModel&&!value[field].trim())||value[field].length>400)throw new Error('Повреждён заголовок отчёта');
+ }
  if(value.duration_ms!==undefined&&(!number(value.duration_ms)||value.duration_ms<0))throw new Error('Некорректная продолжительность');
  for(const field of ['comment','limitations'])if(value[field]!==undefined&&typeof value[field]!=='string')throw new Error('Некорректный текст отчёта');
  if(value.kind==='mouse'){
@@ -33,11 +36,12 @@ export function parseReport(text){
  }
  return value;
 }
-function canonical(value){if(Array.isArray(value))return value.map(canonical);if(object(value))return Object.keys(value).sort().map(key=>[key,canonical(value[key])]);return value;}
+function canonical(value){if(Array.isArray(value))return value.map(canonical);if(object(value)){const result=Object.create(null);for(const key of Object.keys(value).sort())result[key]=canonical(value[key]);return result;}return value;}
 export const stable=value=>JSON.stringify(canonical(value));
 export function comparison(before,after){
  if(!before||!after)return {compatible:false,reasons:['Откройте два отчёта']};
  const reasons=[];
+ if([before,after].some(report=>report.kind==='mouse'&&!report.device?.trim()))reasons.push('модель мыши не указана');
  for(const [key,label] of [['kind','тип'],['source','источник'],['device','устройство'],['application','приложение'],['version','версия'],['os','ОС']])if((before[key]??null)!==(after[key]??null))reasons.push(label);
  if(before.display_dead_zone!==after.display_dead_zone)reasons.push('фильтр отображения');
  if(stable(before.conditions??before.capabilities??null)!==stable(after.conditions??after.capabilities??null))reasons.push('условия');

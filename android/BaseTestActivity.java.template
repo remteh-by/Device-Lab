@@ -82,7 +82,6 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
     private String previousSession = null;
     private JSONObject capabilities = new JSONObject();
     private String reportDeviceName = "Не выбран";
-    private boolean restTest = false;
     private Button restButton;
     private String pendingExport;
     private final ActivityResultLauncher<String> exportReport = registerForActivityResult(
@@ -263,7 +262,7 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
             if (axis.count() == 0) text.append("не измерено / недоступно\n");
             else text.append(String.format(Locale.US, "[%.3f..%.3f], N=%d\n", axis.min(), axis.max(), axis.count()));
         }
-        if (restTest) text.append("Тест покоя: не трогайте стики. Среднее и разброс сохраняются в отчёте.\n");
+        if (measurements.isMeasuringRest()) text.append("Тест покоя: не трогайте стики. Среднее и разброс сохраняются в отчёте.\n");
         InputDiagnostics.Axis intervals = measurements.intervals();
         tvLatency.setText(intervals.count() == 0 ? "—" : String.format(Locale.US, "%.1f ms", intervals.mean()));
         tvCalibInfo.setText(text.toString());
@@ -372,7 +371,7 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
             raw[i] = rawAxis(event, axes[i]);
             display[i] = displayAxis(device, axes[i], raw[i], i >= 4);
         }
-        measurements.record(raw, event.getEventTime(), restTest);
+        measurements.record(raw, event.getEventTime());
         if (firstEventMillis < 0) firstEventMillis = event.getEventTime();
         JSONArray sample = new JSONArray();
         sample.put(event.getEventTime() - firstEventMillis);
@@ -592,11 +591,21 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
         addAction(row, "Устройство", this::selectDevice);
         restButton = addAction(row, "Тест покоя", () -> {
             if (connectedDevice == null) { selectDevice(); return; }
-            restTest = !restTest;
-            restButton.setText(restTest ? "Закончить тест покоя" : "Тест покоя");
-            if (restTest) new AlertDialog.Builder(this).setTitle("Измерение центра")
+            if (measurements.isMeasuringRest()) {
+                measurements.finishRest();
+                restButton.setText("Тест покоя");
+                return;
+            }
+            final InputDiagnostics.Session pending = measurements;
+            final int deviceId = connectedDevice.getId();
+            new AlertDialog.Builder(this).setTitle("Измерение центра")
                     .setMessage("Отпустите стики. Записываются события Android API. Отсутствие событий означает «не измерено».")
-                    .setPositiveButton("Начать", null).show();
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("Начать", (dialog, which) -> {
+                        if (connectedDevice == null || connectedDevice.getId() != deviceId || pending != measurements) return;
+                        pending.startRest();
+                        restButton.setText("Закончить тест покоя");
+                    }).show();
         });
         findViewById(R.id.btnReports).setOnClickListener(v -> showReportActions());
         findViewById(R.id.photoCredits).setOnClickListener(v -> showPhotoCredits());
@@ -698,7 +707,6 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
         buttonPressTime.clear();
         measurements.pause();
         lastInputTime = 0;
-        restTest = false;
         if (restButton != null) restButton.setText("Тест покоя");
         for (TextView button : new TextView[]{btnLB, btnRB, btnL3, btnR3, btnDpadUp,
                 btnDpadDown, btnDpadLeft, btnDpadRight, btnStart, btnSelect, btnSystem, btnExtra})
@@ -803,7 +811,11 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
         if (previous.optDouble("display_dead_zone", -1) != (double) deadZone)
             text.append("Фильтр отображения отличается; значения API в отчёте не фильтруются.\n");
         String importedId = previous.getString("session_id");
-        UUID.fromString(importedId);
+        final String currentId = sessionId;
+        if (!InputDiagnostics.canLinkPrevious(currentId, importedId)) {
+            message("Выберите другую сессию для сравнения.");
+            return;
+        }
         JSONObject axes = previous.getJSONObject("resting_axes");
         for (int i = 0; i < 4; i++) {
             JSONObject axis = axes.getJSONObject(InputDiagnostics.AXES[i]);
@@ -823,7 +835,14 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
         text.append("Сравнивайте одинаковый контроллер и подключение. Это наблюдения API, не автоматический диагноз.");
         new AlertDialog.Builder(this).setTitle("Сравнение измерений").setMessage(text)
                 .setPositiveButton("Закрыть", null)
-                .setNeutralButton("Связать до / после", (dialog, which) -> { previousSession = importedId; message("Сессии связаны в текущем отчёте."); }).show();
+                .setNeutralButton("Связать до / после", (dialog, which) -> {
+                    if (!currentId.equals(sessionId)) {
+                        message("Сессия изменилась. Откройте сравнение заново.");
+                        return;
+                    }
+                    previousSession = importedId;
+                    message("Сессии связаны в текущем отчёте.");
+                }).show();
     }
 
     private boolean preserveSessionBeforeReset() {
@@ -848,8 +867,13 @@ public abstract class BaseTestActivity extends AppCompatActivity implements Inpu
 
     private void showHistory() {
         try {
-            JSONArray history = new JSONArray(getPreferences(MODE_PRIVATE).getString("history", "[]"));
-            if (history.length() == 0) { message("История пока пуста."); return; }
+            JSONArray saved = new JSONArray(getPreferences(MODE_PRIVATE).getString("history", "[]"));
+            JSONArray history = new JSONArray();
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject item = saved.getJSONObject(i);
+                if (!sessionId.equalsIgnoreCase(item.optString("session_id"))) history.put(item);
+            }
+            if (history.length() == 0) { message("Нет других сессий для сравнения."); return; }
             String[] titles = new String[history.length()];
             for (int i = 0; i < titles.length; i++) {
                 JSONObject row = history.getJSONObject(i);

@@ -39,7 +39,20 @@ public final class InputDiagnostics {
         public double last() { return samples == 0 ? Double.NaN : last; }
         public double deviation() { return samples == 0 ? Double.NaN : Math.sqrt(m2 / samples); }
     }
+    public static boolean canLinkPrevious(String current, String previous) {
+        java.util.UUID id = java.util.UUID.fromString(previous);
+        if (!id.toString().equalsIgnoreCase(previous)) throw new IllegalArgumentException("Invalid session ID");
+        return !id.equals(java.util.UUID.fromString(current));
+    }
+
     public static final class Session {
+        private boolean measuringRest;
+        public boolean isMeasuringRest() { return measuringRest; }
+        public void startRest() { measuringRest = true; }
+        public void finishRest() { measuringRest = false; }
+        public void record(float[] raw, long elapsedMillis) {
+            record(raw, elapsedMillis, measuringRest);
+        }
         private final Axis[] axes = new Axis[AXES.length];
         private final Axis[] resting = new Axis[4];
         private final Axis intervals = new Axis();
@@ -62,7 +75,7 @@ public final class InputDiagnostics {
             previousMillis = elapsedMillis;
             frames++;
         }
-        public void pause() { previousMillis = -1; }
+        public void pause() { previousMillis = -1; finishRest(); }
         public long frames() { return frames; }
         public Axis axis(int index) { return axes[index]; }
         public Axis restingAxis(int index) { return resting[index]; }
