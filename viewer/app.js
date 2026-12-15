@@ -9,7 +9,7 @@ function table(target,rows){const t=document.createElement('table');for(const [l
 function documentPanel(target,report){
  target.replaceChildren();
  if(!report){const empty=node('div',undefined,'empty');empty.append(node('strong','Пока без отчёта'),node('span','Откройте JSON из тестера или выберите сессию из истории.'));target.append(empty);return;}
- target.append(node('span',kindName(report.kind),'kind-badge'),node('h4',report.device),node('p',report.application+' '+report.version+' · '+(report.os||'ОС не указана'),'metadata'),node('p','Источник: '+report.source+' · сессия '+report.session_id,'metadata'));
+ target.append(node('span',kindName(report.kind),'kind-badge'),node('h4',report.device.trim()||'Модель не указана'),node('p',report.application+' '+report.version+' · '+(report.os||'ОС не указана'),'metadata'),node('p','Источник: '+report.source+' · сессия '+report.session_id,'metadata'));
  table(target,measurements(report));
  if(report.kind==='controller')target.append(node('p','Покой: число образцов N, среднее и стандартное отклонение значений API. Фильтр отображения: '+report.display_dead_zone+'.'));
  if(report.kind==='mouse')target.append(node('p','Условия: '+JSON.stringify(report.conditions)));
@@ -23,13 +23,13 @@ function comparePanel(){
  if(a.kind!==b.kind)return;
  let rows;
  if(a.kind==='mouse')rows=measurements(a).map(([label,value],index)=>[label,value,measurements(b)[index][1]]);
- else if(a.kind==='controller')rows=Object.keys(a.resting_axes).map(key=>[key+' · среднее в покое',a.resting_axes[key].samples?a.resting_axes[key].mean:null,b.resting_axes[key]?.samples?b.resting_axes[key].mean:null]);
+ else if(a.kind==='controller')rows=[...new Set([...Object.keys(a.resting_axes),...Object.keys(b.resting_axes)])].map(key=>[key+' · среднее в покое',a.resting_axes[key]?.samples?a.resting_axes[key].mean:null,b.resting_axes[key]?.samples?b.resting_axes[key].mean:null]);
  else rows=[...new Set([...Object.keys(a.checks),...Object.keys(b.checks)])].map(key=>[checkName(key),statusName(a.checks[key]?.status),statusName(b.checks[key]?.status)]);
  const t=document.createElement('table'),head=document.createElement('tr');for(const name of ['Показатель','До','После','Изменение']){const th=node('th',name);th.scope='col';head.append(th);}t.append(head);
  for(const [label,left,right]of rows){const row=document.createElement('tr');row.append(node('th',label),node('td',format(left)),node('td',format(right)),node('td',result.compatible&&typeof left==='number'&&typeof right==='number'?format(right-left):'—'));t.append(row);}target.append(t);
 }
-function checkpoint(){
- try{sessionStorage.setItem(WORKSPACE,JSON.stringify(selected));return true;}catch{message('Документы открыты в этой вкладке. Не удалось сохранить черновик; экспортируйте JSON перед закрытием.');return false;}
+function checkpoint(failure='Документы открыты в этой вкладке. Не удалось сохранить черновик; экспортируйте JSON перед закрытием.'){
+ try{sessionStorage.setItem(WORKSPACE,JSON.stringify(selected));return true;}catch{message(failure);return false;}
 }
 function refresh(){
  documentPanel($('left'),selected.before);documentPanel($('right'),selected.after);comparePanel();$('loaded-count').textContent=Object.values(selected).filter(Boolean).length+' / 2';$('print').disabled=!selected.before&&!selected.after;
@@ -61,7 +61,7 @@ async function saveReport(key){
 function renderHistory(){
  $('history-count').textContent=history.length;$('storage-status').textContent=storageBlocked?'История не прочитана. Исходные данные сохранены; экспортируйте резервную копию перед сбросом.':history.length?'История хранится только в этом браузере. Для переноса используйте экспорт.':'Сохранённых отчётов пока нет.';$('reset-history').hidden=!storageBlocked;try{$('legacy-history').hidden=!localStorage.getItem(LEGACY);}catch{$('legacy-history').hidden=true;}
  const target=$('history-list');target.replaceChildren();if(!history.length)return;const grid=node('div',undefined,'history-grid');
- for(const entry of history){const item=node('article',undefined,'history-item');item.append(node('h3',entry.report.device),node('p',kindName(entry.report.kind)+' · '+entry.report.application+' '+entry.report.version),node('p',new Date(entry.saved_at).toLocaleString('ru-RU')));const actions=node('div',undefined,'action-row');
+ for(const entry of history){const item=node('article',undefined,'history-item');item.append(node('h3',entry.report.device.trim()||'Модель не указана'),node('p',kindName(entry.report.kind)+' · '+entry.report.application+' '+entry.report.version),node('p',new Date(entry.saved_at).toLocaleString('ru-RU')));const actions=node('div',undefined,'action-row');
  for(const [label,action]of [['Открыть до',()=>open('before',entry.report)],['Открыть после',()=>open('after',entry.report)],['JSON',()=>exportReport(entry.report)],['Удалить',async()=>{if(!confirm('Удалить этот отчёт из локальной истории? Экспортированный JSON останется у вас.'))return;try{await writeHistory(current=>current.filter(row=>row.id!==entry.id));message('Запись удалена из истории. Открытые документы сохранены.');}catch(error){message('История не изменена: '+error.message);}}]]){const button=node('button',label);button.addEventListener('click',action);actions.append(button);}item.append(actions);grid.append(item);
  }target.append(grid);
 }
@@ -69,7 +69,7 @@ for(const key of ['before','after']){
  $(key).addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{if(file.size>MAX_REPORT_BYTES)throw new Error('Файл больше 1 МБ');open(key,parseReport(await file.text()));}catch(error){message(error.message+'; открытые отчёты сохранены.');}});
  document.querySelector(`[data-save="${key}"]`).addEventListener('click',()=>saveReport(key));document.querySelector(`[data-export="${key}"]`).addEventListener('click',()=>exportReport(selected[key]));
 }
-$('print').addEventListener('click',()=>window.print());$('clear').addEventListener('click',()=>{selected.before=selected.after=null;refresh();checkpoint();message('Отчёты закрыты. История сохранена.');});
+$('print').addEventListener('click',()=>window.print());$('clear').addEventListener('click',()=>{selected.before=selected.after=null;refresh();if(checkpoint('Отчёты закрыты в этой вкладке, но не удалось сохранить состояние. После обновления страницы они могут появиться снова. История не изменена.'))message('Отчёты закрыты. История сохранена.');});
 $('backup-history').addEventListener('click',()=>download(storageBlocked?storedRaw:historyValue(history),storageBlocked?'device-lab-history-original.txt':'device-lab-history.json',storageBlocked));
 $('restore-history').addEventListener('click',()=>$('history-file').click());
 $('history-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{if(file.size>MAX_HISTORY)throw new Error('Файл больше 3 МБ');const incoming=validateHistory(JSON.parse(await file.text()));let merged=[...history];for(const entry of incoming)if(!merged.some(row=>stable(row.report)===stable(entry.report)))merged.push({...entry,id:crypto.randomUUID()});validateHistory(historyValue(merged));if(!confirm('Добавить '+(merged.length-history.length)+' отчётов к локальной истории? Открытые документы не изменятся.'))return;await writeHistory(current=>{const latest=[...current];for(const entry of incoming)if(!latest.some(row=>stable(row.report)===stable(entry.report)))latest.push({...entry,id:crypto.randomUUID()});return latest;});message('История объединена. Открытые отчёты сохранены.');}catch(error){message('История не изменена: '+error.message);}});

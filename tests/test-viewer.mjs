@@ -24,6 +24,31 @@ try{
   const invalid=structuredClone(report);if(kind==='controller')invalid.resting_axes.left_x.samples='2';else if(kind==='mouse')invalid.summary.totalClicks='2';else Object.values(invalid.checks)[0].status='passed';const before=await page.locator('#left').textContent();await upload(page,'before',invalid);await page.getByRole('status').filter({hasText:'открытые отчёты сохранены'}).waitFor();assert.equal(await page.locator('#left').textContent(),before);results.push({kind,validImport:true,invalidImportPreserves:true,scriptTextNotExecuted:true});
  }
  const mouse=JSON.parse(fs.readFileSync(root+'/examples/mouse.json','utf8'));await upload(page,'before',mouse);await upload(page,'after',{...mouse,conditions:Object.fromEntries(Object.entries(mouse.conditions).reverse())});await page.getByRole('heading',{name:'Условия совпадают'}).waitFor();
+ // Distinct valid JSON structures must not collapse into one history entry.
+ const regressionContext=await context.browser().newContext();const regression=await regressionContext.newPage();await regression.goto(base);
+ const unnamed={...mouse,device:' '};
+ await upload(regression,'before',unnamed);await upload(regression,'after',unnamed);
+ await regression.locator('#left h4').filter({hasText:'Модель не указана'}).waitFor();
+ await regression.locator('#comparison').filter({hasText:'модель мыши не указана'}).waitFor();
+ const objectConditions=structuredClone(mouse),arrayConditions=structuredClone(mouse);
+ objectConditions.conditions.measurement={mode:'touch'};arrayConditions.conditions.measurement=[['mode','touch']];
+ await upload(regression,'before',objectConditions);await upload(regression,'after',arrayConditions);
+ await regression.getByRole('heading',{name:'Условия отличаются'}).waitFor();
+ await regression.locator('[data-save=before]').click();await regression.waitForFunction(()=>document.querySelector('#history-count').textContent==='1');
+ await regression.locator('[data-save=after]').click();await regression.waitForFunction(()=>document.querySelector('#history-count').textContent==='2');
+ const controller=JSON.parse(fs.readFileSync(root+'/examples/controller.json','utf8')),controllerAfter=structuredClone(controller);
+ controllerAfter.resting_axes.extra_axis={samples:1,min:0.25,max:0.25,mean:0.25,standard_deviation:0,last:0.25};
+ await upload(regression,'before',controller);await upload(regression,'after',controllerAfter);
+ const extraRow=regression.locator('#comparison tr').filter({hasText:'extra_axis · среднее в покое'});
+ await extraRow.waitFor();assert.deepEqual(await extraRow.locator('td').allTextContents(),['Не измерено','0,25','—']);
+ await regression.locator('#left summary').focus();await regression.keyboard.press('Enter');assert.equal(await regression.locator('#left details').evaluate(el=>el.open),true);
+ await regression.evaluate(()=>{window.__setItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='remteh-device-lab-workspace-v1')throw new DOMException('QA storage failure','QuotaExceededError');return window.__setItem.call(this,key,value);};});
+ await regression.locator('#clear').focus();await regression.keyboard.press('Enter');await regression.getByRole('status').filter({hasText:'не удалось сохранить состояние'}).waitFor();
+ assert.equal(await regression.locator('#loaded-count').innerText(),'0 / 2');assert.equal(await regression.locator('#history-count').innerText(),'2');
+ await regression.evaluate(()=>Storage.prototype.setItem=window.__setItem);await regression.locator('#clear').focus();await regression.keyboard.press('Enter');
+ await regression.getByRole('status').filter({hasText:'Отчёты закрыты. История сохранена.'}).waitFor();await regression.reload();
+ assert.equal(await regression.locator('#loaded-count').innerText(),'0 / 2');assert.equal(await regression.locator('#history-count').innerText(),'2');
+ await regressionContext.close();results.push({scenario:'distinct-report-structures-extra-controller-axis-and-failed-clear',passed:true});
  await page.locator('[data-save=before]').click();await page.getByRole('status').filter({hasText:'сохранён в локальную историю'}).waitFor();assert.equal(await page.locator('#history-count').innerText(),'1');assert(await page.locator('#support-invite').isVisible());assert.equal(await page.locator('#support-invite a').getAttribute('href'),'assets/support/index.html');await page.locator('#dismiss-support').click();
  const downloadPromise=page.waitForEvent('download');await page.locator('#backup-history').click();const download=await downloadPromise;await download.saveAs(out+'/history.json');const history=JSON.parse(fs.readFileSync(out+'/history.json','utf8'));assert.equal(history.entries.length,1);assert.deepEqual(history.entries[0].report,mouse);
  await page.reload();await page.getByRole('heading',{name:'Условия совпадают'}).waitFor();assert.equal(await page.locator('#history-count').innerText(),'1');

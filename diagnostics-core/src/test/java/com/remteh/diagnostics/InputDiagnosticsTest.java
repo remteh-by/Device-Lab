@@ -43,4 +43,28 @@ public class InputDiagnosticsTest {
         assertEquals(0, InputDiagnostics.filterStick(.5f, -1, 1, 1), 0);
         assertEquals(.5, InputDiagnostics.normalizeTrigger(0, -1, 1), 0);
     }
+    @Test public void restRequiresConfirmationAndStopsOnPause() {
+        InputDiagnostics.Session session = new InputDiagnostics.Session();
+        float[] frame = new float[6];
+        session.record(frame, 10);
+        assertEquals(0, session.restingAxis(0).count());
+        session.startRest();
+        session.record(frame, 20);
+        session.finishRest();
+        session.record(frame, 30);
+        assertEquals(1, session.restingAxis(0).count());
+        session.startRest();
+        session.pause();
+        assertFalse(session.isMeasuringRest());
+        session.record(frame, 40);
+        assertEquals(1, session.restingAxis(0).count());
+        assertEquals(4, session.frames());
+    }
+
+    @Test public void previousSessionMustHaveAnotherIdentity() {
+        String id = "11111111-2222-4333-abcd-555555555555";
+        assertFalse(InputDiagnostics.canLinkPrevious(id, id));
+        assertFalse(InputDiagnostics.canLinkPrevious(id, id.toUpperCase(java.util.Locale.ROOT)));
+        assertTrue(InputDiagnostics.canLinkPrevious(id, "11111111-2222-4333-abcd-555555555556"));
+    }
 }
