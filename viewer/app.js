@@ -1,4 +1,4 @@
-import {parseReport,comparison,measurements,kindName,statusName,checkName,stable,MAX_REPORT_BYTES} from './reports.js';
+import {brief,parseReport,comparison,measurements,kindName,statusName,checkName,stable,MAX_REPORT_BYTES} from './reports.js';
 const $=id=>document.getElementById(id),selected={before:null,after:null};
 const LEGACY='remteh-device-lab-history-v1',HISTORY='remteh-device-lab-history-v2',WORKSPACE='remteh-device-lab-workspace-v1',MAX_HISTORY=3*1024*1024;
 let history=[],storedRaw=null,storageBlocked=false;
@@ -32,10 +32,12 @@ function checkpoint(failure='Документы открыты в этой вк�
  try{sessionStorage.setItem(WORKSPACE,JSON.stringify(selected));return true;}catch{message(failure);return false;}
 }
 function refresh(){
+ $('swap').disabled=!selected.before||!selected.after;
+ $('brief').disabled=!selected.before&&!selected.after;
  documentPanel($('left'),selected.before);documentPanel($('right'),selected.after);comparePanel();$('loaded-count').textContent=Object.values(selected).filter(Boolean).length+' / 2';$('print').disabled=!selected.before&&!selected.after;
  for(const key of ['before','after'])for(const action of ['save','export'])document.querySelector(`[data-${action}="${key}"]`).disabled=!selected[key];
 }
-function open(key,report){selected[key]=report;refresh();message('Отчёт открыт локально. Для долговременного хранения сохраните его в историю или экспортируйте JSON.');checkpoint();}
+function open(key,report){revision++;selected[key]=report;refresh();message('Отчёт открыт локально. Для долговременного хранения сохраните его в историю или экспортируйте JSON.');checkpoint();}
 function validateHistory(value){
  if(!value||value.format!=='remteh-device-lab-history'||value.schema!==1||!Array.isArray(value.entries)||value.entries.length>20)throw new Error('Нужна история Device Lab schema 1, до 20 отчётов');
  const ids=new Set();for(const entry of value.entries){if(!entry||typeof entry.id!=='string'||entry.id.length>80||ids.has(entry.id)||typeof entry.saved_at!=='string'||!Number.isFinite(Date.parse(entry.saved_at)))throw new Error('Повреждена запись истории');ids.add(entry.id);parseReport(JSON.stringify(entry.report));}
@@ -61,15 +63,65 @@ async function saveReport(key){
 function renderHistory(){
  $('history-count').textContent=history.length;$('storage-status').textContent=storageBlocked?'История не прочитана. Исходные данные сохранены; экспортируйте резервную копию перед сбросом.':history.length?'История хранится только в этом браузере. Для переноса используйте экспорт.':'Сохранённых отчётов пока нет.';$('reset-history').hidden=!storageBlocked;try{$('legacy-history').hidden=!localStorage.getItem(LEGACY);}catch{$('legacy-history').hidden=true;}
  const target=$('history-list');target.replaceChildren();if(!history.length)return;const grid=node('div',undefined,'history-grid');
- for(const entry of history){const item=node('article',undefined,'history-item');item.append(node('h3',entry.report.device.trim()||'Модель не указана'),node('p',kindName(entry.report.kind)+' · '+entry.report.application+' '+entry.report.version),node('p',new Date(entry.saved_at).toLocaleString('ru-RU')));const actions=node('div',undefined,'action-row');
+ const query=$('filter').value.toLocaleLowerCase('ru').trim();
+ for(const entry of history){
+  const r=entry.report;
+  if(![r.device,r.application,r.version,kindName(r.kind)].join(' ').toLocaleLowerCase('ru').includes(query))continue;
+  const item=node('article',undefined,'history-item');item.append(node('h3',entry.report.device.trim()||'Модель не указана'),node('p',kindName(entry.report.kind)+' · '+entry.report.application+' '+entry.report.version),node('p',new Date(entry.saved_at).toLocaleString('ru-RU')));const actions=node('div',undefined,'action-row');
  for(const [label,action]of [['Открыть до',()=>open('before',entry.report)],['Открыть после',()=>open('after',entry.report)],['JSON',()=>exportReport(entry.report)],['Удалить',async()=>{if(!confirm('Удалить этот отчёт из локальной истории? Экспортированный JSON останется у вас.'))return;try{await writeHistory(current=>current.filter(row=>row.id!==entry.id));message('Запись удалена из истории. Открытые документы сохранены.');}catch(error){message('История не изменена: '+error.message);}}]]){const button=node('button',label);button.addEventListener('click',action);actions.append(button);}item.append(actions);grid.append(item);
- }target.append(grid);
+ }target.append(grid.childElementCount?grid:node('p','По запросу ничего не найдено.'));
 }
 for(const key of ['before','after']){
  $(key).addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{if(file.size>MAX_REPORT_BYTES)throw new Error('Файл больше 1 МБ');open(key,parseReport(await file.text()));}catch(error){message(error.message+'; открытые отчёты сохранены.');}});
  document.querySelector(`[data-save="${key}"]`).addEventListener('click',()=>saveReport(key));document.querySelector(`[data-export="${key}"]`).addEventListener('click',()=>exportReport(selected[key]));
 }
-$('print').addEventListener('click',()=>window.print());$('clear').addEventListener('click',()=>{selected.before=selected.after=null;refresh();if(checkpoint('Отчёты закрыты в этой вкладке, но не удалось сохранить состояние. После обновления страницы они могут появиться снова. История не изменена.'))message('Отчёты закрыты. История сохранена.');});
+$('filter').addEventListener('input',renderHistory);
+let revision=0;
+async function openPair(files){
+ const request=++revision;
+ try{
+  if(files.length!==2)throw new Error('Выберите ровно два отчёта JSON.');
+  if(files.some(f=>f.size>MAX_REPORT_BYTES))throw new Error('Каждый файл должен быть не больше 1 МБ.');
+  const [before,after]=await Promise.all(files.map(async f=>parseReport(await f.text())));
+  if(request!==revision)return;
+  Object.assign(selected,{before,after});
+  refresh();
+  message('До — '+files[0].name+' · После — '+files[1].name+'. Проверьте порядок файлов.');
+  checkpoint();
+ }catch(error){if(request===revision)message('Пара не открыта. '+error.message);}
+}
+$('pair').addEventListener('change',event=>{
+ const files=Array.from(event.target.files);
+ event.target.value='';
+ if(files.length)openPair(files);
+});
+const workspace=$('workspace');
+workspace.addEventListener('dragover',event=>{event.preventDefault();workspace.classList.add('drag');});
+workspace.addEventListener('dragleave',()=>workspace.classList.remove('drag'));
+workspace.addEventListener('drop',event=>{
+ event.preventDefault();
+ workspace.classList.remove('drag');
+ openPair(Array.from(event.dataTransfer.files));
+});
+$('swap').addEventListener('click',()=>{
+ revision++;
+ [selected.before,selected.after]=[selected.after,selected.before];
+ refresh();
+ message('Отчёты поменялись местами.');
+ checkpoint();
+});
+$('brief').addEventListener('click',()=>{
+ const lines=['RemTeh Device Lab · Сводка измерений','Результаты наблюдений требуют проверки мастером.'];
+ if(selected.before&&selected.after&&!comparison(selected.before,selected.after).compatible)lines.push('Условия различаются. Сравнение ограничено.');
+ for(const [key,title] of [['before','До'],['after','После']]){
+  const report=selected[key];
+  if(!report)continue;
+  lines.push('',title+' · '+kindName(report.kind));
+  for(const [label,value] of brief(report))lines.push(label+' — '+format(value));
+ }
+ download(lines.join('\n'),'device-lab-summary.txt',true);
+});
+$('print').addEventListener('click',()=>window.print());$('clear').addEventListener('click',()=>{revision++;selected.before=selected.after=null;refresh();if(checkpoint('Отчёты закрыты в этой вкладке, но не удалось сохранить состояние. После обновления страницы они могут появиться снова. История не изменена.'))message('Отчёты закрыты. История сохранена.');});
 $('backup-history').addEventListener('click',()=>download(storageBlocked?storedRaw:historyValue(history),storageBlocked?'device-lab-history-original.txt':'device-lab-history.json',storageBlocked));
 $('restore-history').addEventListener('click',()=>$('history-file').click());
 $('history-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{if(file.size>MAX_HISTORY)throw new Error('Файл больше 3 МБ');const incoming=validateHistory(JSON.parse(await file.text()));let merged=[...history];for(const entry of incoming)if(!merged.some(row=>stable(row.report)===stable(entry.report)))merged.push({...entry,id:crypto.randomUUID()});validateHistory(historyValue(merged));if(!confirm('Добавить '+(merged.length-history.length)+' отчётов к локальной истории? Открытые документы не изменятся.'))return;await writeHistory(current=>{const latest=[...current];for(const entry of incoming)if(!latest.some(row=>stable(row.report)===stable(entry.report)))latest.push({...entry,id:crypto.randomUUID()});return latest;});message('История объединена. Открытые отчёты сохранены.');}catch(error){message('История не изменена: '+error.message);}});

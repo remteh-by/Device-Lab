@@ -55,3 +55,20 @@ export function measurements(report){
  if(report.kind==='controller')return Object.entries(report.resting_axes).map(([name,row])=>[name+' · покой',row.samples>0?'N='+row.samples+'; среднее '+row.mean+'; σ '+row.standard_deviation:null]);
  return Object.entries(report.checks).map(([name,row])=>[checkName(name),statusName(row.status)+(row.detail?' · '+row.detail:'')]);
 }
+
+// Export a closed list of numbers and labels. Never interpolate user supplied keys or text.
+export function brief(report){
+ if(report.kind==='mouse')return measurements(report);
+ if(report.kind==='phone-intake'){
+  const rows=Object.values(report.checks);
+  return ['observed','suspicion','unavailable','not-measured'].map(status=>
+   [statusName(status),rows.filter(row=>row.status===status).length]);
+ }
+ const labels=['Левый X','Левый Y','Правый X','Правый Y','Левый триггер','Правый триггер'];
+ return ['left_x','left_y','right_x','right_y','left_trigger','right_trigger'].flatMap((key,i)=>{
+  const axis=report.axes[key],rest=report.resting_axes[key];
+  const rows=[[labels[i]+' · ход',axis?.samples>1?axis.max-axis.min:null]];
+  if(i<4)rows.push([labels[i]+' · σ в покое',rest?.samples>1?rest.standard_deviation:null]);
+  return rows;
+ });
+}

@@ -1,8 +1,12 @@
-# RemTeh Device Lab 0.2.4 preview
+# RemTeh Device Lab 0.3.0 preview
+
+Откройте два JSON вместе или перетащите их на раздел сравнения. Проверьте порядок и поменяйте отчёты местами одним нажатием. Сводка TXT содержит только заранее заданные метрики, без моделей устройств, идентификаторов, заметок и произвольных полей. В истории работает поиск. [Поддержать RemTeh на Ko-fi](https://ko-fi.com/pavelzayats).
+
+PhoneCheck 0.3.0 b6 открывает список повторных проверок. Этот APK с другой отладочной подписью устанавливается рядом с прошлой версией. Истории раздельные. Сохраните старую программу и экспортируйте нужные отчёты в JSON.
 
 Локальная история и сравнение отчётов мыши, геймпада и телефона до / после ремонта.
 
-[**Открыть Device Lab →**](https://remteh-by.github.io/Device-Lab/) · [PhoneCheck APK, автономный сайт, исходники и SHA-256](https://github.com/remteh-by/Device-Lab/releases/tag/v0.2.4)
+[**Открыть Device Lab →**](https://remteh-by.github.io/Device-Lab/) · [PhoneCheck APK, автономный сайт, исходники и SHA-256](https://github.com/remteh-by/Device-Lab/releases/tag/v0.3.0)
 
 ![Device Lab 0.2.4, реальный интерфейс браузера](docs/assets/device-lab-0.2.4.png)
 
@@ -21,7 +25,7 @@
 | Mouse Tester | [Онлайн-тест мыши](https://remteh-by.github.io/Mouse-Tester/) |
 | Gamepad Tester | [Онлайн-проверка геймпада](https://remteh.by/remont-gamepadov/diagnostika-gejmpada) |
 | DualSense / Xbox / Joy-Con для Android | [DualSense](https://github.com/remteh-by/dualsense-tester/releases) · [Xbox](https://github.com/remteh-by/xbox-tester/releases) · [Joy-Con](https://github.com/remteh-by/joycon-tester/releases) |
-| PhoneCheck | [APK preview](https://github.com/remteh-by/Device-Lab/releases/tag/v0.2.4) |
+| PhoneCheck | [APK preview](https://github.com/remteh-by/Device-Lab/releases/tag/v0.3.0) |
 | Deckivo / X Play | [Deckivo](https://github.com/remteh-by/remteh-remote-play/releases) · [X Play](https://github.com/remteh-by/x-portal/releases) |
 
 Импорт поддерживает семейство JSON schema 1 из [SESSION-FORMAT.md](SESSION-FORMAT.md). Копируемый текст со стороннего или браузерного тестера не преобразуется в измерения этого формата автоматически. Разные API не считаются одной шкалой.
@@ -32,7 +36,7 @@
 
 ![PhoneCheck 0.2.1 в Android 15 SDK-эмуляторе, синтетическая проверка](docs/assets/phonecheck-0.2.1.png)
 
-APK подписан debug-сертификатом и является предварительной сборкой. Android 15 SDK-проверка охватывает обновление поверх 0.1.0 с сохранением истории, поворот, импорт, отказ аудио-доступа и сбой записи. Реальные камеры, звук, мотор, питание и разные OEM остаются отдельной аппаратной приёмкой. Приложение не запрашивает INTERNET, контакты, SMS или общую память. Фотографии и временный звук не включаются в JSON. Внешние страницы поддержки / новых версий открываются браузером по нажатию.
+APK подписан debug-сертификатом и является предварительной сборкой. Проверка старой сборки в Android 15 SDK охватывала обновление поверх 0.1.0 с сохранением истории, поворот, импорт, отказ аудио-доступа и сбой записи. Реальные камеры, звук, мотор, питание и разные OEM остаются отдельной аппаратной приёмкой. Приложение не запрашивает INTERNET, контакты, SMS или общую память. Фотографии и временный звук не включаются в JSON. Внешние страницы поддержки / новых версий открываются браузером по нажатию.
 
 ## Ubuntu и обновления
 

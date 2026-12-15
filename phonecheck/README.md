@@ -1,6 +1,6 @@
-# RemTeh PhoneCheck 0.2.3 preview
+# RemTeh PhoneCheck 0.3.0 preview
 
-Android 8+; проверено в отдельном Android 15 SDK-эмуляторе. [APK и SHA-256](https://github.com/remteh-by/Device-Lab/releases/tag/v0.2.4).
+Android 8+. Параллельный APK собирается с -PparallelPreview и использует отдельное хранилище. Новая очередь повторных проверок показывает замечания, пропущенные и недоступные тесты. [Поддержать на Ko-fi](https://ko-fi.com/pavelzayats). [APK и SHA-256](https://github.com/remteh-by/Device-Lab/releases/tag/v0.3.0).
 
 Цветовые поля, мультитач, короткий сигнал через текущий аудиовыход, временная запись микрофона на 5 секунд и прослушивание, Vibrator API, доступные SensorManager-датчики, системная камера с миниатюрой, BatteryManager. Результат отмечает мастер: наблюдалось в тесте / есть замечание / не измерено / недоступно. Отказ в разрешении и отсутствие событий не отмечаются как успешный тест.
 

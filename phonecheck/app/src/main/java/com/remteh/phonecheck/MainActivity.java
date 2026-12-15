@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final String[] tests={"screen","touch","speaker","microphone","vibration","sensors","camera","battery"};
  private JSONObject results=new JSONObject();private String session=UUID.randomUUID().toString();private long started=System.currentTimeMillis();private long startedMono=android.os.SystemClock.elapsedRealtime();
- private static final String VERSION="0.2.3";private PhoneReportUi reports;
+ private static final String VERSION="0.3.0";private PhoneReportUi reports;
  private String comment="",pendingExport;private TextView status;private MediaRecorder recorder;private MediaPlayer player;private ToneGenerator tone;private File clip;
  private SensorManager sensors;private SensorEventListener sensorListener;private Vibrator vibrator;
  @Override public void onCreate(Bundle saved){super.onCreate(saved);reports=new PhoneReportUi(this,this::report,this::exportReport);if(saved!=null)try{results=new JSONObject(saved.getString("results","{}"));session=saved.getString("session",session);started=saved.getLong("started",started);startedMono=saved.getLong("startedMono",startedMono);comment=saved.getString("comment","");pendingExport=saved.getString("export");reports.restore(saved.getString("comparison"));}catch(Exception ignored){}if(saved==null)restoreDraft();getWindow().setStatusBarColor(Color.rgb(16,23,27));getWindow().setNavigationBarColor(Color.rgb(16,23,27));home();}
@@ -56,12 +56,35 @@ public final class MainActivity extends Activity {
  private TextView text(LinearLayout parent,String value,int size){TextView view=new TextView(this);view.setText(value);view.setTextSize(size);view.setTextColor(Color.rgb(232,239,242));view.setPadding(0,10,0,10);parent.addView(view);return view;}
  private Button button(LinearLayout parent,String label,Runnable action){Button button=new Button(this);button.setText(label);button.setAllCaps(false);button.setTextColor(Color.rgb(232,239,242));button.setTextSize(16);float scale=getResources().getDisplayMetrics().density;button.setMinHeight((int)(52*scale));button.setPadding(16,12,16,12);GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(29,40,47));bg.setCornerRadius(14*scale);bg.setStroke(Math.max(1,(int)scale),Color.rgb(62,79,88));button.setBackground(bg);button.setOnClickListener(v->action.run());LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,(int)(6*scale),0,(int)(6*scale));parent.addView(button,params);return button;}
  private void home(){LinearLayout body=column();ScrollView scroll=new ScrollView(this);scroll.addView(body);setContentView(scroll);ImageView logo=new ImageView(this);logo.setImageResource(com.remteh.phonecheck.R.drawable.remteh_logo_white);logo.setAdjustViewBounds(true);logo.setContentDescription("RemTeh");body.addView(logo,new LinearLayout.LayoutParams((int)(161*getResources().getDisplayMetrics().density),(int)(38*getResources().getDisplayMetrics().density)));text(body,"PhoneCheck",30);text(body,VERSION+" preview · локальная приёмка Android",16);text(body,"Тестируйте по одному пункту. Результат отмечает мастер. Данные хранятся локально, фото и звук не отправляются.",16);int marked=0;for(String key:tests)if(results.optJSONObject(key)!=null&&!"not-measured".equals(results.optJSONObject(key).optString("status")))marked++;status=text(body,"Отмечено "+marked+" / 8 · не проверено — не означает исправно.",16);status.setTextColor(Color.rgb(165,236,216));
+  button(body,"Что осталось проверить",this::reviewQueue);
   button(body,"Экран: цвета",()->screen(false));button(body,"Мультитач",()->screen(true));button(body,"Динамик: короткий сигнал",this::speaker);
   button(body,"Микрофон: запись 5 секунд",this::microphone);button(body,"Вибрация телефона",this::vibrate);button(body,"Доступные датчики",this::showSensors);
   button(body,"Камера: открыть системное приложение",this::camera);button(body,"Батарея и зарядка: показания Android",this::battery);
   button(body,"Комментарий мастера",()->{EditText input=new EditText(this);input.setText(comment);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1000)});new AlertDialog.Builder(this).setTitle("Комментарий").setView(input).setPositiveButton("Сохранить",(d,w)->comment=input.getText().toString()).setNegativeButton("Отмена",null).show();});
   text(body,"Отчёт и сравнение",22);button(body,"Результаты и экспорт JSON",this::showReport);button(body,"Открыть JSON для сравнения",reports::open);button(body,"Сравнить до / после",reports::compare);button(body,"История сессий",this::history);
-  button(body,"Новая проверка",()->new AlertDialog.Builder(this).setTitle("Начать новую проверку?").setMessage("Текущая сессия сохранится в локальной истории.").setPositiveButton("Сохранить и начать",(d,w)->{if(!save())return;session=UUID.randomUUID().toString();started=System.currentTimeMillis();startedMono=android.os.SystemClock.elapsedRealtime();results=new JSONObject();comment="";home();}).setNegativeButton("Отмена",null).show());button(body,"Поддержать разработку ↗",reports::support);button(body,"Новые версии на GitHub ↗",()->reports.web("https://github.com/remteh-by/Device-Lab/releases"));
+  button(body,"Новая проверка",()->new AlertDialog.Builder(this).setTitle("Начать новую проверку?").setMessage("Текущая сессия сохранится в локальной истории.").setPositiveButton("Сохранить и начать",(d,w)->{if(!save())return;session=UUID.randomUUID().toString();started=System.currentTimeMillis();startedMono=android.os.SystemClock.elapsedRealtime();results=new JSONObject();comment="";home();}).setNegativeButton("Отмена",null).show());button(body,"Поддержать RemTeh · Ko-fi ↗",reports::support);button(body,"Новые версии на GitHub ↗",()->reports.web("https://github.com/remteh-by/Device-Lab/releases"));
+ }
+ private void reviewQueue(){
+  String[] labels={"Экран","Мультитач","Динамик","Микрофон · запись 5 секунд","Вибрация","Датчики","Камера","Батарея"};
+  Runnable[] open={()->screen(false),()->screen(true),this::speaker,this::microphone,this::vibrate,this::showSensors,this::camera,this::battery};
+  java.util.List<String> rows=new java.util.ArrayList<>();
+  java.util.List<Runnable> actions=new java.util.ArrayList<>();
+  String[] order={"suspicion","not-measured","unavailable"};
+  String[] hints={"Есть замечание","Не оценено","Недоступно"};
+  for(int p=0;p<order.length;p++){
+   for(int i=0;i<tests.length;i++){
+    JSONObject entry=results.optJSONObject(tests[i]);
+    String state=entry==null?"not-measured":entry.optString("status","not-measured");
+    if(order[p].equals(state)){
+     rows.add(labels[i]+" · "+hints[p]);
+     actions.add(open[i]);
+    }
+   }
+  }
+  AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Повторная проверка");
+  if(rows.isEmpty())dialog.setMessage("Все восемь пунктов отмечены без замечаний. Результат основан на отметках мастера.");
+  else dialog.setItems(rows.toArray(new String[0]),(d,i)->actions.get(i).run());
+  dialog.setNegativeButton("Закрыть",null).show();
  }
  private void observe(String key,String details){new AlertDialog.Builder(this).setTitle("Наблюдение мастера").setMessage(details+"\nАвтоматического аппаратного диагноза нет.").setPositiveButton("Работает в этом тесте",(d,w)->record(key,"observed",details)).setNegativeButton("Есть проблема",(d,w)->record(key,"suspicion",details)).setNeutralButton("Не оценено",(d,w)->record(key,"not-measured",details)).show();}
  private void record(String key,String state,String detail){try{results.put(key,new JSONObject().put("status",state).put("detail",detail).put("observed_at_ms",System.currentTimeMillis()).put("source","operator/android-api"));save();if(status!=null)status.setText(PhoneReportUi.name(key)+": "+PhoneReportUi.state(state));}catch(Exception ignored){toast("Результат не сохранён");}}
